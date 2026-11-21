@@ -57,10 +57,29 @@ Unter **Üben** (Direktlink: `#ueben`) stehen alle 100 Symbolkarten, zehn Farbka
 - Gut: eine neue Karte nach einem Tag, danach zunehmend größere Abstände.
 - Leicht: eine neue Karte nach vier Tagen, danach längere Abstände als bei Gut.
 
-Das vereinfachte Modell ist von [SM-2](https://super-memory.org/archive/english/ol/sm2.htm) inspiriert und ergänzt kurze Lernstufen. Es ist kein FSRS-Modell. Die Bewertungen zeigen den jeweiligen nächsten Abstand. Termine beruhen auf der Gerätezeit. Geänderte Karten beginnen erneut; reine Notizänderungen behalten ihren Lernstand. „Alle Karten frei üben“ zeigt auch noch nicht fällige Karten, ohne Termine zu ändern. Lernstände sind in Sicherungen enthalten und werden nicht an einen Server übertragen.
+Das vereinfachte Modell ist von [SM-2](https://super-memory.com/english/ol/sm2.htm) inspiriert und ergänzt kurze Lernstufen. Es ist weder ein vollständiges SM-2 noch ein FSRS-Modell. Die Bewertungen zeigen den jeweiligen nächsten Abstand. Termine beruhen auf der Gerätezeit. Geänderte Karten beginnen erneut; reine Notizänderungen behalten ihren Lernstand. „Alle Karten frei üben“ zeigt auch noch nicht fällige Karten, ohne Termine zu ändern. Lernstände sind in Sicherungen enthalten und werden nicht an einen Server übertragen.
+
+Abweichungen von SM-2 (`lib/repetition.ts`):
+
+- Vier Bewertungen (Nochmal, Schwer, Gut, Leicht) statt der Notenskala 0–5.
+- Kurze Lernstufen in Minuten: „Nochmal“ nach 1 Minute, „Schwer“ bei neuen oder vergessenen Karten nach 10 Minuten. SM-2 plant nur in Tagen und wiederholt am Ende einer Sitzung alle Karten mit einer Note unter 4.
+- Erste Abstände: „Gut“ 1 Tag, „Leicht“ 4 Tage. Der zweite Abstand mit „Gut“ beträgt mindestens 6 Tage, danach Abstand × Leichtigkeitsfaktor.
+- Der Leichtigkeitsfaktor startet wie bei SM-2 bei 2,5 und sinkt nicht unter 1,3. Er ändert sich aber in festen Schritten (Nochmal −0,2, Schwer −0,15, Gut ±0, Leicht +0,15) und steigt höchstens auf 3,0. SM-2 berechnet ihn per Formel aus der Note, kennt keine Obergrenze und ändert ihn bei vergessenen Karten nicht.
+- „Schwer“ verlängert gelernte Karten nur um den Faktor 1,2; „Leicht“ liegt mindestens 30 % über „Gut“.
+- Abstände sind auf 3650 Tage begrenzt.
+
+Algorithm SM-2, (C) Copyright SuperMemo World, 1991.
+https://www.supermemo.com · https://www.supermemo.eu
 
 ## Kompakte Ansicht und Merkbilder
 
 Während einer Lernrunde bleiben Antwort und Bewertungstasten im sichtbaren Bereich. Lange Merkszenen lassen sich bei Bedarf aufklappen. Die Üben-Seite zeigt nur Kartenwahl, Lernstand und Startmöglichkeiten; Erläuterungen sind eingeklappt. Der kleine Speicherstatus steht auf den übrigen Seiten unter dem App-Namen.
 
 Die 100 Merkbilder sind eigenständige, einfarbige SVG-Zeichnungen. Gegenstände wie Hocker mit drei Beinen, Kissen, Toaster und Rasenmäher besitzen passende Darstellungen. Bildverbesserungen allein setzen vorhandene Wiederholungstermine nicht zurück.
+
+## Lizenz
+
+- Der Quellcode steht unter der [Apache License 2.0](LICENSE). Pflichthinweise stehen in [NOTICE](NOTICE).
+- Der Name „Baumgedächtnis“, das Logo und die Gestaltung sind von der Lizenz ausgenommen; siehe [TRADEMARKS.md](TRADEMARKS.md).
+- Software Dritter: `npm run build` erzeugt `dist/THIRD-PARTY-NOTICES.txt` mit allen Paketen und Dateien Dritter, deren Code im ausgelieferten Bundle landet (Name, Version, Lizenzkennung, Lizenztext aus dem Paket). Die App verlinkt die Datei unter **Listen → Lizenzen & Hinweise**; im Entwicklungsserver (`npm run dev`) gibt es sie nicht. Fehlt einem Paket die Lizenzdatei, warnt der Build und die Datei nennt das Paket unter „Ohne Lizenztext im Paket“.
+- Der Wiederholungsplan ist von SM-2 inspiriert: Algorithm SM-2, (C) Copyright SuperMemo World, 1991. https://www.supermemo.com · https://www.supermemo.eu
