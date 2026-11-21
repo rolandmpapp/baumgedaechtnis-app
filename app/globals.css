@@ -117,3 +117,6 @@ header{height:68px;margin-bottom:12px}
 .study-help>div{padding:10px 0 0;font-size:13px;line-height:1.6}
 @media(max-width:700px){header{height:calc(58px + env(safe-area-inset-top));margin-bottom:10px}.brand{font-size:17px}.brand>svg{width:19px;height:19px;padding:6px}.study-heading{margin:0 0 12px}.study-heading h2{font-size:27px}.study-decks{margin-bottom:12px}.study-stats{margin-bottom:12px}.study-stats>div{padding:13px 10px}.study-stats strong{font-size:31px}.study-start-panel{padding:16px;gap:9px}}
 main[data-practicing=true] .brand-copy>.local-status{display:none}
+/* Small legal links: readable, but out of the way. */
+.app-legal{margin-top:32px}.app-legal a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;font-size:13px;color:#595959;text-decoration:underline;text-underline-offset:3px}.app-legal a:hover{color:#171717}
+.study-credit{font-size:12px;color:#6f6f6f}.study-credit a{color:inherit;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
