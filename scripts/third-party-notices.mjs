@@ -201,7 +201,9 @@ export function thirdPartyNotices() {
       const result = createThirdPartyNotices({root, moduleIds, projectNotice: read('NOTICE'), projectLicense: read('LICENSE')});
       for (const item of result.missing) this.warn(`${NOTICES_FILE}: kein Lizenztext im Paket ${item}`);
       for (const id of result.unassigned) this.warn(`${NOTICES_FILE}: Modul keinem Paket zugeordnet: ${id}`);
-      this.emitFile({type: 'asset', fileName: NOTICES_FILE, source: result.text});
+      // The byte order mark keeps umlauts readable on servers that send
+      // text/plain without a charset (e.g. `vite preview`).
+      this.emitFile({type: 'asset', fileName: NOTICES_FILE, source: '\uFEFF' + result.text});
     },
   };
 }
