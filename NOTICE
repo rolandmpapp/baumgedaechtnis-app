@@ -1,0 +1,15 @@
+Baumgedächtnis
+Copyright 2026 Roland Papp
+
+Lizenziert unter der Apache License, Version 2.0 (siehe LICENSE).
+
+Die gebaute App enthält Software Dritter. Pakete, Versionen, Lizenz-
+kennungen und Lizenztexte stehen in THIRD-PARTY-NOTICES.txt; die Datei
+wird bei „npm run build“ erzeugt (dist/THIRD-PARTY-NOTICES.txt) und mit
+der App ausgeliefert.
+
+Die Wiederholungsplanung im Bereich „Üben“ ist ein vereinfachtes, von
+SM-2 inspiriertes Modell; die Abweichungen sind in der README beschrieben.
+Algorithm SM-2, (C) Copyright SuperMemo World, 1991.
+https://www.supermemo.com
+https://www.supermemo.eu
