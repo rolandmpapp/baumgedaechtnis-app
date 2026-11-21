@@ -21,6 +21,7 @@ const PREFIX = 'baumgedaechtnis-pages:' + encodeURIComponent(new URL('./', self.
 const CACHE = PREFIX + '${version}';
 const BASE = new URL('./', self.location.href).href;
 const ASSETS = ${JSON.stringify(files)}.map(file => new URL(file, BASE).href);
+const INDEX = new URL('index.html', BASE).href;
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
 });
@@ -37,10 +38,11 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || !url.href.startsWith(BASE)) return;
-  if (event.request.mode === 'navigate') {
+  if (event.request.mode === 'navigate' && (url.href === INDEX || !ASSETS.includes(url.href))) {
     // Keep the HTML and its precached asset hashes on the same version.
-    event.respondWith(caches.open(CACHE).then(cache => cache.match(new URL('index.html', BASE).href, {ignoreVary:true})).then(cached => cached || fetch(event.request)));
+    event.respondWith(caches.open(CACHE).then(cache => cache.match(INDEX, {ignoreVary:true})).then(cached => cached || fetch(event.request)));
   } else if (ASSETS.includes(url.href)) {
+    // Includes opening precached documents such as THIRD-PARTY-NOTICES.txt.
     event.respondWith(caches.open(CACHE).then(cache => cache.match(event.request, {ignoreVary:true})).then(cached => cached || fetch(event.request)));
   }
 });
