@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LEVELS, MODES, OPERATIONS, HISTORY_LIMIT, TIME_LIMIT_MS, QUESTION_LIMIT,
+  PRODUCTS, PERCENTAGES, PERCENT_DEFAULTS, answerHundredths, example, formula, impossibleTypes, trick,
   bestKey, emptyRecord, evaluateRound, generateQuestion, isCorrect, nextQuestion, readRecord, recordRound,
   roundComplete, startRound, submitAnswer,
 } from '../lib/math-trainer.ts';
@@ -173,5 +174,189 @@ test('invalid settings, history or records fall back to defaults', () => {
   for (const level of LEVELS) for (const mode of MODES) {
     const value = { ...empty, settings: { ...defaults, level, mode } };
     assert.deepEqual(readRecord(value), value);
+  }
+});
+
+const easyRates = [10, 20, 25, 50, 75];
+const accepts = {
+  plus: () => true,
+  minus: (a, b) => a >= b,
+  times: () => true,
+  divide: (a, b) => b > 0 && a % b === 0,
+  product: () => true,
+  eleven: (_, b) => b === 11,
+  square: (a, b) => a === b,
+  squareFive: (a, b) => a === b && a % 10 === 5,
+  complements: (a, b) => Math.floor(a / 10) === Math.floor(b / 10) && a % 10 + b % 10 === 10,
+  nearHundred: (a, b) => a >= 90 && b >= 90,
+  aroundTen: (a, b) => a < b && b - a <= 18 && (a + b) / 2 % 10 === 0,
+  easyPercent: (a, b) => easyRates.includes(a) && a * b % 100 === 0,
+  digitPercent: (a, b) => a >= 1 && a <= 9 && b >= 10 && b <= 99,
+  swapPercent: (a, b) => [...easyRates, 100].includes(b) && a * b % 100 === 0,
+  findPercent: (a, b) => a * b % 100 === 0,
+};
+const within = (value, [lo, hi]) => value >= lo && value <= hi;
+const custom = (op, bounds) => ({
+  ...defaults, operations: [op], level: 'custom', customPercent: true,
+  [OPERATIONS.includes(op) ? 'basic' : PRODUCTS.includes(op) ? 'products' : 'percent']: bounds,
+});
+
+for (const op of [...OPERATIONS, ...PRODUCTS, ...PERCENTAGES]) {
+  test(op + ' respects both operand ranges and returns the exact solution', () => {
+    const random = seeded(48271);
+    const bounds = OPERATIONS.includes(op) ? { left: [312, 357], right: [0, 40] } :
+      PRODUCTS.includes(op) ? { left: [23, 97], right: [11, 94] } : PERCENT_DEFAULTS[op];
+    for (const settings of [custom(op, bounds), { ...defaults, operations: [op] }]) {
+      const current = settings.level === 'custom' ? bounds : PRODUCTS.includes(op) ? defaults.products : PERCENT_DEFAULTS[op];
+      const seen = new Set();
+      for (let i = 0; i < 700; i++) {
+        const q = generateQuestion(settings, undefined, random);
+        const { left: a, right: b } = q;
+        assert.equal(q.operation, op);
+        if (current) assert(within(a, current.left) && within(b, current.right));
+        assert(accepts[op](a, b));
+        const values = { plus: a + b, minus: a - b, times: a * b, divide: a / b, findPercent: a };
+        const expected = values[op] ?? (PERCENTAGES.includes(op) ? a * b / 100 : a * b);
+        assert.equal(q.solution, expected);
+        assert(Number.isSafeInteger(q.solutionHundredths));
+        assert.equal(q.solutionHundredths, answerHundredths(String(expected), true));
+        if (op !== 'digitPercent') assert(Number.isInteger(expected));
+        if (!OPERATIONS.includes(op)) assert(trick(q).length && example(op).length);
+        seen.add(formula(q));
+      }
+      assert(seen.size > 1);
+    }
+  });
+}
+
+test('availability matches exhaustive enumeration of small ranges, even for one possible pair', () => {
+  const random = seeded(432);
+  for (const [op, allowed] of Object.entries(accepts)) {
+    const offset = PRODUCTS.includes(op) ? 10 : PERCENTAGES.includes(op) ? 1 : 0;
+    const interval = () => {
+      const lo = offset + Math.floor(random() * (96 - offset));
+      return [lo, lo + Math.floor(random() * 5)];
+    };
+    for (let i = 0; i < 150; i++) {
+      const bounds = { left: interval(), right: interval() };
+      const settings = custom(op, bounds);
+      const pairs = new Set();
+      // "Mal 11" always multiplies by 11, whatever range is set for the second factor.
+      const right = op === 'eleven' ? [11, 11] : bounds.right;
+      for (let a = bounds.left[0]; a <= bounds.left[1]; a++) {
+        for (let b = right[0]; b <= right[1]; b++) if (allowed(a, b)) pairs.add(a + '/' + b);
+      }
+      assert.deepEqual(impossibleTypes(settings), pairs.size ? [] : [op]);
+      if (pairs.size) {
+        for (const value of [0, 0.9999999]) {
+          const q = generateQuestion(settings, undefined, () => value);
+          assert(pairs.has(q.left + '/' + q.right));
+        }
+      } else {
+        assert.throws(() => generateQuestion(settings, undefined, () => 0), RangeError);
+      }
+    }
+  }
+});
+
+test('one impossible type blocks the entire mix, and a single valid task can repeat', () => {
+  const settings = { ...custom('nearHundred', { left: [11, 50], right: [11, 50] }), operations: ['plus', 'nearHundred'] };
+  assert.deepEqual(impossibleTypes(settings), ['nearHundred']);
+  assert.throws(() => startRound(settings, 0, () => 0), /Nahe 100/);
+  const sparse = custom('divide', { left: [9998, 9999], right: [9999, 9999] });
+  const first = generateQuestion(sparse, undefined, () => 0);
+  assert.deepEqual([first.left, first.right, first.solution], [9999, 9999, 1]);
+  assert.deepEqual(generateQuestion(sparse, first, () => 0), first);
+  assert.deepEqual(impossibleTypes(custom('divide', { left: [0, 0], right: [0, 0] })), ['divide']);
+});
+
+test('decimal submissions accept comma, point and trailing zeros, and compare integer hundredths', () => {
+  for (const [rate, base, correct, wrong] of [
+    [7, 60, ['4,2', '4.20', '004,20'], '4,21'],
+    [1, 29, ['0,29', '0.29'], '0,28'],
+    [9, 99, ['8,91'], '8.90'],
+  ]) {
+    const settings = custom('digitPercent', { left: [rate, rate], right: [base, base] });
+    const round = startRound(settings, 0);
+    for (const value of correct) assert(isCorrect(submitAnswer(round, value, 50).answers[0]));
+    assert(!isCorrect(submitAnswer(round, wrong, 50).answers[0]));
+    for (const invalid of ['', '.', '2,', '1,234', '1.2.3', '4e0', '-1']) assert.equal(submitAnswer(round, invalid, 50), round);
+  }
+  assert.equal(answerHundredths('99980001', false), 9998000100);
+});
+
+test('question wording and tricks carry the actual operands, results and units', () => {
+  const fixed = (op, a, b) => generateQuestion(custom(op, { left: [a, a], right: [b, b] }));
+  assert.equal(formula(fixed('digitPercent', 7, 60), true), '7 % von 60 = 4,2');
+  const percent = fixed('findPercent', 25, 60);
+  assert.equal(formula(percent), '15 von 60 = ? %');
+  assert.equal(formula(percent, true), '15 von 60 = 25 %');
+  assert.equal(formula(fixed('square', 47, 47)), '47²');
+  assert.match(trick(fixed('eleven', 68, 11)), /übertrage 1/);
+  assert.match(trick(fixed('complements', 41, 49)), /09/);
+  assert.match(trick(fixed('nearHundred', 90, 90)), /80 × 100 \+ 10 × 10/);
+});
+
+test('mixed rounds report answered and unattempted types separately', () => {
+  const settings = { ...defaults, mode: 'twenty', operations: ['square', 'plus', 'digitPercent'] };
+  let round = startRound(settings, 0, () => 0);
+  round = submitAnswer(round, String(round.question.solution), 100);
+  round = nextQuestion(round, 200, () => 0.99);
+  round = submitAnswer(round, '0', 300);
+  const result = evaluateRound(round, 350);
+  assert.deepEqual(result.byType, [
+    { operation: 'square', correct: 1, total: 1 }, { operation: 'plus', correct: 0, total: 0 },
+    { operation: 'digitPercent', correct: 0, total: 1 },
+  ]);
+  assert.equal(result.mistakes.length, 1);
+  assert.match(trick(result.mistakes[0].question), /1 % von 99/);
+});
+
+test('unversioned settings, history and best migrate independently of broken entries', () => {
+  const settings = { level: 'hard', operations: ['divide', 'times'], mode: 'twenty' };
+  const old = summary(settings, 12, 34000);
+  const migrated = readRecord({ settings, history: [old, null, { ...old, correct: -1 }, old],
+    best: { broken: 42, 'twenty-hard-times-divide': old } });
+  assert.equal(migrated.version, 2);
+  assert.deepEqual(migrated.settings, { ...defaults, ...settings });
+  assert.deepEqual(migrated.history, [summary(migrated.settings, 12, 34000), summary(migrated.settings, 12, 34000)]);
+  assert.deepEqual(migrated.best[bestKey(migrated.settings)], migrated.history[0]);
+  assert.deepEqual(readRecord(migrated), migrated);
+  assert.deepEqual(readRecord({ settings }).settings, migrated.settings);
+  assert.deepEqual(readRecord({ history: [old] }).history, migrated.history.slice(0, 1));
+  const partial = readRecord({ ...migrated, settings: null, best: [] });
+  assert.deepEqual(partial.history, migrated.history);
+  assert.deepEqual(partial.settings, defaults);
+});
+
+test('best keys cover active ranges, types and mode independent of selection order', () => {
+  const mixed = { ...defaults, level: 'custom', customPercent: true, operations: ['minus', 'nearHundred', 'digitPercent'] };
+  const key = bestKey(mixed);
+  for (const group of ['basic', 'products', 'percent']) {
+    for (const side of ['left', 'right']) for (const index of [0, 1]) {
+      const changed = structuredClone(mixed);
+      changed[group][side][index] += index ? -1 : 1;
+      assert.notEqual(bestKey(changed), key);
+    }
+  }
+  assert.equal(bestKey({ ...mixed, operations: mixed.operations.toReversed() }), key);
+  assert.notEqual(bestKey({ ...mixed, customPercent: false }), key);
+  assert.notEqual(bestKey({ ...mixed, mode: 'twenty' }), key);
+  const percent = { ...defaults, operations: ['digitPercent'] };
+  assert.equal(bestKey(percent), bestKey({ ...percent, level: 'hard', basic: mixed.basic }));
+  assert.equal(bestKey(percent), bestKey({ ...percent, customPercent: true, percent: PERCENT_DEFAULTS.digitPercent }));
+});
+
+test('Mal 11 ignores the second range and round-number pairs stay close', async () => {
+  const { generateQuestion, impossibleTypes, emptyRecord } = await import('../lib/math-trainer.ts');
+  const base = emptyRecord().settings;
+  const eleven = { ...base, operations: ['eleven'], products: { left: [20, 40], right: [50, 99] } };
+  assert.deepEqual(impossibleTypes(eleven), []);
+  const around = { ...base, operations: ['aroundTen'], products: { left: [11, 99], right: [11, 99] } };
+  let previous;
+  for (let i = 0; i < 2000; i++) {
+    const q = generateQuestion(around, previous);
+    previous = q;
+    assert.ok(q.right > q.left && q.right - q.left <= 18 && (q.left + q.right) % 20 === 0, q.left + ' × ' + q.right);
   }
 });

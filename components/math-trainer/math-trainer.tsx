@@ -1,26 +1,26 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Delete } from 'lucide-react';
+import { Delete, Info } from 'lucide-react';
 import { TrainerHeader } from '@/components/trainer-header';
 import { readTrainerRecord, updateTrainerRecord } from '@/lib/local-store';
 import {
-  LEVELS, MODES, OPERATIONS, QUESTION_LIMIT, TIME_LIMIT_MS, bestKey, emptyRecord,
+  LEVELS, LIMITS, MODES, OPERATIONS, PRODUCTS, PERCENTAGES, PERCENT_DEFAULTS, TYPES, QUESTION_LIMIT, TIME_LIMIT_MS,
+  answerHundredths, bestKey, emptyRecord, example, formula, impossibleTypes, labels, trick,
   evaluateRound, isCorrect, nextQuestion, readRecord, recordRound, roundComplete, startRound, submitAnswer,
-  type Operation, type Question, type Result, type Round, type Settings, type Summary, type TrainerRecord,
+  type Bounds, type Group, type Operation, type Result, type Round, type Settings, type Summary, type TrainerRecord,
 } from '@/lib/math-trainer';
 import './math-trainer.css';
 
-const operationLabels = { plus: 'Plus', minus: 'Minus', times: 'Mal', divide: 'Geteilt' };
-const signs = { plus: '+', minus: '−', times: '×', divide: '÷' };
-const levels = { easy: 'Leicht', medium: 'Mittel', hard: 'Schwer' };
+const levels = { easy: 'Leicht', medium: 'Mittel', hard: 'Schwer', custom: 'Eigene Bereiche' };
 const modes = { timed: '60 Sekunden', twenty: '20 Aufgaben' };
-const feedbackMs = 800;
+
+const feedbackDuration = (correct: boolean) => correct ? 800 : 2500;
 const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
-const seconds = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+const formatNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-const time = (ms: number) => seconds.format(ms / 1000) + ' s';
-const formula = (q: Question) => [q.left, signs[q.operation], q.right].join(' ');
+const time = (ms: number) => formatNumber.format(ms / 1000) + ' s';
 const score = (s: Summary) => s.settings.mode === 'timed' ? s.correct + ' richtig' : s.correct + '/20 in ' + time(s.durationMs);
-const describe = (s: Settings) => [modes[s.mode], levels[s.level], s.operations.map(op => signs[op]).join(' ')].join(' · ');
+const describe = (s: Settings) => [modes[s.mode], ...(OPERATIONS.some(op => s.operations.includes(op)) ? [levels[s.level]] : []),
+  s.operations.map(op => labels[op]).join(', ')].join(' · ');
 
 // Keep pending changes in order across navigation and retry them after a storage error.
 // Each write re-reads the stored record in the same transaction, so rounds finished
@@ -60,37 +60,112 @@ function syncRecord(edit?: Edit) {
   return done;
 }
 
+const groups = [
+  { id: 'basic', name: 'Grundrechnen', types: OPERATIONS, operands: ['Erste Zahl', 'Zweite Zahl'] },
+  { id: 'products', name: 'Mal zweistellig', types: PRODUCTS, operands: ['Erster Faktor', 'Zweiter Faktor'] },
+  { id: 'percent', name: 'Prozent', types: PERCENTAGES, operands: ['Prozentsatz', 'Grundwert'] },
+] as const;
+type Draft = { left: string[]; right: string[] };
+const draftFrom = (b: Bounds): Draft => ({ left: b.left.map(String), right: b.right.map(String) });
+
+function rangeError(group: Group, draft: Draft) {
+  const [min, max] = LIMITS[group];
+  for (const [i, side] of (['left', 'right'] as const).entries()) {
+    const name = groups.find(g => g.id === group)!.operands[i];
+    if (draft[side].some(v => !/^\d+$/.test(v) || Number(v) < min || Number(v) > max)) {
+      return name + ' – gib bei „von“ und „bis“ ganze Zahlen zwischen ' + min + ' und ' + max + ' ein.';
+    }
+    if (Number(draft[side][0]) > Number(draft[side][1])) return name + ' – „von“ darf höchstens so groß wie „bis“ sein.';
+  }
+  return '';
+}
+
 function Setup({ record, onChange, onStart }: {
   record: TrainerRecord; onChange: (settings: Settings) => void; onStart: () => void;
 }) {
   const settings = record.settings;
+  const [drafts, setDrafts] = useState(() => ({
+    basic: draftFrom(settings.basic), products: draftFrom(settings.products), percent: draftFrom(settings.percent),
+  }));
+  const [info, setInfo] = useState<Operation | null>(null);
+  const [cleared, setCleared] = useState(false);
+  const selected = cleared ? [] : settings.operations;
   const best = record.best[bestKey(settings)];
+  const impossible = cleared ? [] : impossibleTypes(settings);
+  const groupError = (id: Group) => {
+    if ((id === 'basic' && settings.level !== 'custom') || (id === 'percent' && !settings.customPercent)) return '';
+    return rangeError(id, drafts[id]);
+  };
+  const errors = groups.flatMap(({ id, name, types }) => {
+    if (!types.some(op => selected.includes(op))) return [];
+    const error = groupError(id);
+    if (error) return [name + ' · ' + error];
+    return types.filter(op => impossible.includes(op)).map(op =>
+      '„' + labels[op] + '“ ist mit diesen Bereichen unmöglich. Passe die Grenzen an oder wähle den Typ ab.');
+  });
+  if (!selected.length) errors.push('Wähle mindestens einen Aufgabentyp.');
+
   function toggle(op: Operation) {
-    const operations = OPERATIONS.filter(value => value === op ? !settings.operations.includes(op) : settings.operations.includes(value));
+    const operations = TYPES.filter(value => value === op ? !selected.includes(op) : selected.includes(value));
+    setCleared(!operations.length);
     if (operations.length) onChange({ ...settings, operations });
+  }
+  function edit(group: Group, side: keyof Draft, index: number, value: string) {
+    const draft = { ...drafts[group], [side]: drafts[group][side].map((v, i) => i === index ? value : v) };
+    setDrafts({ ...drafts, [group]: draft });
+    if (!rangeError(group, draft)) {
+      const bounds: Bounds = { left: [Number(draft.left[0]), Number(draft.left[1])],
+        right: [Number(draft.right[0]), Number(draft.right[1])] };
+      onChange({ ...settings, [group]: bounds });
+    }
   }
 
   return <section className="math-setup" aria-label="Einstellungen">
-    <fieldset className="math-group">
-      <legend>Rechenarten</legend>
-      <div className="math-options">
-        {OPERATIONS.map(op => <button key={op} type="button" className="math-choice"
-          aria-pressed={settings.operations.includes(op)}
-          aria-disabled={settings.operations.length === 1 && settings.operations[0] === op}
-          onClick={() => toggle(op)}>
-          <span className="math-symbol" aria-hidden>{signs[op]}</span>{operationLabels[op]}
-        </button>)}
-      </div>
-    </fieldset>
-    <fieldset className="math-group">
-      <legend>Stufe</legend>
-      <div className="math-options">
-        {LEVELS.map(level => <label key={level} className="math-choice">
-          <input className="math-radio" type="radio" name="math-level" checked={settings.level === level}
-            onChange={() => onChange({ ...settings, level })} />{levels[level]}
-        </label>)}
-      </div>
-    </fieldset>
+    {groups.map(({ id, name, types, operands }) => {
+      const count = types.filter(op => selected.includes(op)).length;
+      const custom = id === 'products' || (id === 'basic' ? settings.level === 'custom' : settings.customPercent);
+      const error = groupError(id);
+      return <details key={id} className="math-section" open={id === 'basic'}>
+        <summary className="math-section-title">{name}<span>{count} gewählt</span></summary>
+        <div className="math-type-list">
+          {types.map(op => <div className="math-type" key={op}>
+            <label className="math-type-label"><input type="checkbox" checked={selected.includes(op)}
+              onChange={() => toggle(op)} />{labels[op]}</label>
+            {id !== 'basic' && <button className="math-info" aria-label={'Rechentrick für ' + labels[op]}
+              aria-expanded={info === op} aria-controls={'math-trick-' + op}
+              onClick={() => setInfo(info === op ? null : op)}><Info size={18} aria-hidden /></button>}
+            {id !== 'basic' && <p id={'math-trick-' + op} className="math-hint" hidden={info !== op}>{example(op)}</p>}
+          </div>)}
+        </div>
+        <details className="math-ranges">
+          <summary>Bereich anpassen{id === 'basic' && ' · ' + levels[settings.level]}</summary>
+          {id === 'basic' && <label className="math-setting">Stufe
+            <select value={settings.level} onChange={e => onChange({ ...settings, level: e.target.value as Settings['level'] })}>
+              {[...LEVELS, 'custom' as const].map(l => <option key={l} value={l}>{levels[l]}</option>)}
+            </select></label>}
+          {id === 'percent' && <label className="math-setting">Zahlenbereiche
+            <select value={settings.customPercent ? 'custom' : 'auto'}
+              onChange={e => onChange({ ...settings, customPercent: e.target.value === 'custom' })}>
+              <option value="auto">Passend zum Typ</option><option value="custom">Eigene Bereiche</option>
+            </select></label>}
+          {id === 'percent' && !custom && <ul className="math-defaults">
+            {PERCENTAGES.filter(op => selected.includes(op)).map(op => <li key={op}>
+              {labels[op]} · {PERCENT_DEFAULTS[op].left.join('–')} % von {PERCENT_DEFAULTS[op].right.join('–')}
+            </li>)}
+          </ul>}
+          {custom && (['left', 'right'] as const).map((side, i) => <fieldset className="math-bounds" key={side}>
+            <legend>{operands[i]}</legend>
+            {['von', 'bis'].map((label, index) => <label key={label}>{label}
+              <input inputMode="numeric" type="text" value={drafts[id][side][index]}
+                aria-label={name + ', ' + operands[i] + ' ' + label}
+                aria-describedby={error ? 'math-error-' + id : undefined}
+                onChange={e => edit(id, side, index, e.target.value)} />
+            </label>)}
+          </fieldset>)}
+          {error && <p role="status" id={'math-error-' + id} className="math-hint">{error}</p>}
+        </details>
+      </details>;
+    })}
     <fieldset className="math-group">
       <legend>Modus</legend>
       <div className="math-options">
@@ -100,8 +175,11 @@ function Setup({ record, onChange, onStart }: {
         </label>)}
       </div>
     </fieldset>
-    <button className="math-primary math-start" onClick={onStart}>Runde starten</button>
-    <p className="math-best" aria-live="polite">{best ? 'Bestwert · ' + score(best) : 'Noch kein Bestwert für diese Auswahl.'}</p>
+    <div className="math-errors" id="math-start-errors" aria-live="polite">
+      {errors.map(error => <p key={error}>{error}</p>)}
+    </div>
+    <button className="math-primary math-start" disabled={errors.length > 0} aria-describedby={errors.length ? 'math-start-errors' : undefined} onClick={onStart}>Runde starten</button>
+    {!errors.length && <p className="math-best" aria-live="polite">{best ? 'Bestwert · ' + score(best) : 'Noch kein Bestwert für diese Auswahl.'}</p>}
     {record.history.length > 0 && <section className="math-history">
       <h2 className="math-heading">Letzte Durchgänge</h2>
       <ul className="math-list">{record.history.slice(0, 5).map((s, i) => <li className="math-row" key={i}>
@@ -122,6 +200,8 @@ function Play({ initial, onFinish }: { initial: Round; onFinish: (result: Result
   const timed = round.settings.mode === 'timed';
   const last = round.submittedAt === null ? undefined : round.answers.at(-1);
   const correct = round.answers.filter(isCorrect).length;
+  const decimals = round.settings.operations.includes('digitPercent');
+  const feedbackMs = feedbackDuration(!last || isCorrect(last));
 
   const tick = useEffectEvent(() => {
     if (finished.current) return;
@@ -133,14 +213,14 @@ function Play({ initial, onFinish }: { initial: Round; onFinish: (result: Result
       onFinish(evaluateRound(round, Date.now()), givingFeedback ? feedbackMs - (now - round.submittedAt!) : 0);
       return;
     }
-    const displayTime = round.settings.mode === 'twenty' && round.answers.length === QUESTION_LIMIT ? round.submittedAt! : now;
-    setElapsedSeconds(Math.floor((displayTime - round.startedAt) / 1000));
+    setElapsedSeconds(Math.floor((now - round.startedAt) / 1000));
     if (round.submittedAt !== null && !givingFeedback) {
       setRound(nextQuestion(round, now));
       setEntry('');
     }
   });
   useEffect(() => {
+    window.scrollTo(0, 0);
     answerField.current?.focus({ preventScroll: true });
     const timer = window.setInterval(tick, 100);
     document.addEventListener('visibilitychange', tick);
@@ -149,19 +229,28 @@ function Play({ initial, onFinish }: { initial: Round; onFinish: (result: Result
 
   function press(key: string) {
     const now = performance.now();
-    if (round.submittedAt !== null || roundComplete(round, now)) return;
+    if (finished.current || round.submittedAt !== null || roundComplete(round, now)) return;
     if (key === 'Enter') {
-      setRound(submitAnswer(round, entry, now));
+      const next = submitAnswer(round, entry, now);
+      setRound(next);
+      if (next !== round && roundComplete(next, now)) {
+        finished.current = true;
+        onFinish(evaluateRound(next, Date.now()), feedbackDuration(isCorrect(next.answers.at(-1)!)));
+      }
     } else if (key === 'Backspace') {
       setEntry(value => value.slice(0, -1));
     } else {
-      setEntry(value => (value === '0' ? key : value + key).slice(0, 6));
+      setEntry(value => {
+        if (key === ',' || key === '.') return decimals && !value.includes(',') ? (value || '0') + ',' : value;
+        const next = value === '0' ? key : value + key;
+        return /^\d{1,8}(,\d{0,2})?$/.test(next) ? next : value;
+      });
     }
   }
   const handleKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
     if (event.key === 'Enter' && event.target instanceof Element && event.target.closest('button, a')) return;
-    if (!/^\d$/.test(event.key) && event.key !== 'Backspace' && event.key !== 'Enter') return;
+    if (!/^[\d.,]$/.test(event.key) && event.key !== 'Backspace' && event.key !== 'Enter') return;
     event.preventDefault();
     if (!event.repeat || event.key === 'Backspace') press(event.key);
   });
@@ -171,13 +260,13 @@ function Play({ initial, onFinish }: { initial: Round; onFinish: (result: Result
   }, []);
 
   function keypadButton(key: string, label = key) {
-    const locked = Boolean(last) || (key === 'Enter' && !entry);
+    const locked = Boolean(last) || (key === 'Enter' && answerHundredths(entry, decimals) === null);
     return <button key={key} type="button" aria-label={label} aria-disabled={locked}
       className={key === 'Enter' ? 'math-key math-primary' : 'math-key'}
       onClick={event => {
         if (!locked) press(key);
         if (event.detail > 0) answerField.current?.focus({ preventScroll: true });
-      }}>{key === 'Backspace' ? <Delete aria-hidden /> : label}</button>;
+      }}>{key === 'Backspace' ? <Delete aria-hidden /> : key === ',' ? ',' : label}</button>;
   }
 
   return <section className="math-play" aria-label="Laufende Runde">
@@ -187,18 +276,18 @@ function Play({ initial, onFinish }: { initial: Round; onFinish: (result: Result
       {!timed && <span>{elapsedSeconds} s</span>}
       <div>Richtig <strong>{correct}</strong></div>
     </div>
-    <div className="math-equation" aria-live="polite" aria-atomic="true">
+    <div className="math-equation" data-long={formula(round.question).length > 12} aria-live="polite" aria-atomic="true">
       <span aria-hidden>{formula(round.question)}</span>
-      <span className="math-sr">{round.question.left} {operationLabels[round.question.operation]} {round.question.right}</span>
+      <span className="math-sr">{formula(round.question).replace('²', ' zum Quadrat').replace('?', 'wie viel')}</span>
     </div>
     <input className="math-answer" ref={answerField} aria-label="Deine Antwort" placeholder="Antwort"
       inputMode="none" readOnly value={entry} />
     <p className="math-feedback" data-correct={last && isCorrect(last)} role="status" aria-atomic="true">
-      {last && (isCorrect(last) ? 'Richtig' : 'Falsch. Richtig ist ' + last.question.solution + '.')}
+      {last && (isCorrect(last) ? 'Richtig' : 'Falsch. Richtig ist ' + formatNumber.format(last.question.solution) + (last.question.operation === 'findPercent' ? ' %' : '') + '. ' + trick(last.question))}
     </p>
-    <div className="math-keypad" role="group" aria-label="Ziffernblock">
+    <div className="math-keypad" data-decimals={decimals} role="group" aria-label="Ziffernblock">
       {digits.map(digit => keypadButton(digit))}
-      {keypadButton('Backspace', 'Letzte Ziffer löschen')}{keypadButton('0')}{keypadButton('Enter', 'OK')}
+      {keypadButton('Backspace', 'Letzte Ziffer löschen')}{keypadButton('0')}{decimals && keypadButton(',', 'Komma')}{keypadButton('Enter', 'OK')}
     </div>
   </section>;
 }
@@ -223,10 +312,17 @@ function Results({ result, newBest, onAgain, onSetup }: {
       <button className="math-primary" onClick={onAgain}>Nochmal</button>
       <button className="math-secondary" onClick={onSetup}>Einstellungen</button>
     </div>
+    {result.byType.length > 1 && <section className="math-history">
+      <h3 className="math-heading">Trefferquote je Aufgabentyp</h3>
+      <ul className="math-list">{result.byType.map(({ operation, total, correct }) => <li className="math-row" key={operation}>
+        <span>{labels[operation]}</span><strong>{total ? correct + '/' + total + ' · ' + Math.round(100 * correct / total) + ' %' : 'Keine Antwort'}</strong>
+      </li>)}</ul>
+    </section>}
     {result.mistakes.length > 0 && <section className="math-history">
       <h3 className="math-heading">Falsch beantwortete Aufgaben</h3>
       <ol className="math-list">{result.mistakes.map((a, i) => <li className="math-row" key={i}>
-        <strong>{formula(a.question)} = {a.question.solution}</strong><span>Deine Antwort: {a.value}</span>
+        <strong>{formula(a.question, true)}</strong><span>Deine Antwort: {formatNumber.format(a.value)}</span>
+        {trick(a.question) && <small className="math-mistake-trick">{trick(a.question)}</small>}
       </li>)}</ol>
     </section>}
   </section>;

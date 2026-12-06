@@ -16,7 +16,7 @@ Nach der Veröffentlichung: **https://rolandmpapp.github.io/baumgedaechtnis-app/
 Die Startseite listet die Trainingsbereiche. Jeder Bereich hat eine eigene Adresse:
 
 - **Baumgedächtnis** (`#zahlen`, `#sammlung`, `#ueben`, `#listen`): Zahlen als Merkbilder speichern und mit Wiederholungen lernen.
-- **Kopfrechnen** (`#mathe`): Plus, Minus, Mal und Geteilt in drei Stufen, 60 Sekunden oder 20 Aufgaben.
+- **Kopfrechnen** (`#mathe`): Grundrechnen mit Stufen oder eigenen Zahlenbereichen, Rechentricks für Mal zweistellig (z. B. Mal 11, Quadrate mit Endziffer 5, nahe 100) und Prozentrechnen. Übungen einzeln oder gemischt, 60 Sekunden oder 20 Aufgaben, mit Trick-Hinweis bei falschen Antworten.
 - **Paare finden** (`#paare`): Alle Karten erst einprägen, dann die Paare aus dem Gedächtnis wiederfinden. Modi „Bilder“ sowie „Zahl und Bild“ mit den 100 Symbolen.
 - **Zahl merken** (`#merken`): Eine 4- bis 12-stellige Zahl kurz sehen und wiedergeben, auch mit steigender Länge.
 
