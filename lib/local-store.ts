@@ -66,3 +66,47 @@ export async function recordReview(cardId:string, fingerprint:string, rating:Rat
     return {state:changed.state,result:{reviews:changed.state.reviews,review:changed.review}};
   });
 }
+
+// Training modules keep small records next to the collection under their own
+// "trainer:" keys. They never touch the "state" record and are not part of the
+// backup format, so the database version stays unchanged.
+function trainerKey(name:string) {
+  if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('Ungültiger Trainingsspeicher.');
+  return 'trainer:' + name;
+}
+export async function readTrainerRecord(name:string):Promise<unknown> {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('memory', 'readonly').objectStore('memory').get(trainerKey(name));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(new Error('Der Trainingsstand konnte nicht geladen werden.'));
+  });
+}
+export async function writeTrainerRecord(name:string, value:unknown):Promise<void> {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('memory', 'readwrite');
+    tx.objectStore('memory').put(structuredClone(value), trainerKey(name));
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(new Error('Der Trainingsstand konnte nicht gespeichert werden. Möglicherweise ist der Gerätespeicher voll.'));
+  });
+}
+// Read, change and write one trainer record inside a single transaction, so two
+// open windows cannot overwrite each other's results.
+export async function updateTrainerRecord<T>(name:string, change:(stored:unknown)=>T):Promise<T> {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('memory', 'readwrite');
+    const store = tx.objectStore('memory');
+    const key = trainerKey(name);
+    let next:T;
+    let failure:Error | undefined;
+    const read = store.get(key);
+    read.onsuccess = () => {
+      try { next = change(read.result); store.put(structuredClone(next), key); }
+      catch (error) { failure = error instanceof Error ? error : new Error(String(error)); tx.abort(); }
+    };
+    tx.oncomplete = () => resolve(next);
+    tx.onabort = () => reject(failure ?? new Error('Der Trainingsstand konnte nicht gespeichert werden. Möglicherweise ist der Gerätespeicher voll.'));
+  });
+}

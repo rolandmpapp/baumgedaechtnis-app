@@ -1,64 +1,71 @@
-"use client";
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { TreePine, Bookmark, GraduationCap, Palette, Plus, X, HelpCircle, SlidersHorizontal, Smartphone, Download, Pencil, Trash2, RefreshCw, BookOpen } from 'lucide-react';
-import { Tabs,TabsList,TabsTrigger,TabsContent } from '@/components/ui/tabs';
-import { Sheet,SheetContent,SheetHeader,SheetTitle,SheetDescription } from '@/components/ui/sheet';
-import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription } from '@/components/ui/dialog';
-import { AlertDialog,AlertDialogContent,AlertDialogHeader,AlertDialogTitle,AlertDialogDescription,AlertDialogFooter,AlertDialogCancel,AlertDialogAction } from '@/components/ui/alert-dialog';
-import { Toaster } from '@/components/ui/sonner';
-import { toast } from 'sonner';
-import { memoryApi as api } from '@/lib/local-store';
-import { DataBackup } from '@/components/data-backup';
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Brain, ChevronRight, Grid2x2, Hash, Sigma, TreePine } from 'lucide-react';
 import { OfflineStatus } from '@/components/offline-status';
-import { NumberRuleEditor } from '@/components/number-rule-editor';
-import { LEGACY_RULE, ruleLabel, type EncodingRule } from '@/lib/number-rules';
-import { symbolIcons } from '@/lib/symbol-icons';
-import { applyMappings, symbolBackground, encode, cleanNumber, groups, type Mapping,type MemoryPart,type Entry } from '@/lib/memory';
-const SpacedPractice=lazy(()=>import('@/components/spaced-practice').then(module=>({default:module.SpacedPractice})));
-function SymbolIcon({name,size=56}:{name:string;size?:number}){const Icon=symbolIcons[name as keyof typeof symbolIcons]??symbolIcons.Circle;return <Icon size={size} strokeWidth={1.5} aria-hidden/>;}
-function Picture({part,small=false,hideNumber=false}:{part:MemoryPart;small?:boolean;hideNumber?:boolean}){const c=part.color;return <div className={'memorycard '+(small?'small':'')} style={{'--symbol-color':c?.hex??'var(--default-symbol-color)'} as React.CSSProperties}>{!hideNumber&&<span className="digitbadge">{part.digits}</span>}<div className="picture" style={{background:c?symbolBackground(c.hex):'var(--default-symbol-background)'}}><SymbolIcon name={part.symbol.icon} size={small?38:94}/></div><strong>{part.symbol.name}</strong>{c&&<span className="colorlabel"><i style={{background:c.hex}}/>{c.name}</span>}{!small&&!hideNumber&&<span className="partdetail">{c?`${part.digits[0]} · ${c.name} + ${part.digits.slice(1)} · ${part.symbol.name}`:`${part.digits} · ${part.symbol.name}`}</span>}</div>}
-const pageHashes:Record<string,string>={translate:'#zahlen',collection:'#sammlung',learn:'#ueben',lists:'#listen'};
-function tabFromHash(){return Object.keys(pageHashes).find(key=>pageHashes[key]===window.location.hash)??'translate';}
-export default function Home(){
- const [practicing,setPracticing]=useState(false);
- const [tab,setTab]=useState(tabFromHash),[number,setNumber]=useState('123'),[title,setTitle]=useState(''),[note,setNote]=useState('');
- const [entries,setEntries]=useState<Entry[]>([]),[mappings,setMappings]=useState<Mapping[]>([]),[ready,setReady]=useState(false),[loadError,setLoadError]=useState(''),[busy,setBusy]=useState(false);
- const [edit,setEdit]=useState<Entry|null>(null),[remove,setRemove]=useState<Entry|null>(null),[mapping,setMapping]=useState<Mapping|null>(null),[filter,setFilter]=useState('Baumliste');
- const [listTab,setListTab]=useState('symbols'),[saveOpen,setSaveOpen]=useState(false),[helpOpen,setHelpOpen]=useState(false),[installOpen,setInstallOpen]=useState(false);
- const [rule,setRule]=useState<EncodingRule>(LEGACY_RULE),[defaultRule,setDefaultRule]=useState<EncodingRule>(LEGACY_RULE),[rulesOpen,setRulesOpen]=useState(false);
- function goToTab(value:string){setTab(value);if(window.location.hash!==pageHashes[value])window.history.pushState(null,'',pageHashes[value]);}
- useEffect(()=>{const sync=()=>setTab(tabFromHash());window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync)},[]);
- const data=useMemo(()=>applyMappings(mappings),[mappings]);
- const result=useMemo(()=>{try{return {parts:encode(number,data.symbols,data.colors,rule),error:''};}catch(e){return {parts:[] as MemoryPart[],error:number?(e as Error).message:''};}},[number,data,rule]);
- async function load(){try{setLoadError('');const d=await api();setEntries(d.entries);setMappings(d.mappings);setDefaultRule(d.defaultRule??LEGACY_RULE);setRule(d.defaultRule??LEGACY_RULE);setReady(true);}catch(e){setLoadError((e as Error).message);}}
- useEffect(()=>{void load()},[]);
- async function save(e:FormEvent){e.preventDefault();if(!ready||!result.parts.length)return;setBusy(true);try{const d=await api('POST',{number,title,note,encoding:rule});setEntries(d.entries);setTitle('');setNote('');setSaveOpen(false);toast.success('In deiner Sammlung gespeichert.');}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
- async function saveEdit(e:FormEvent){e.preventDefault();setBusy(true);try{const d=await api('PUT',edit);setEntries(d.entries);setEdit(null);toast.success('Eintrag aktualisiert.');}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
- async function saveMapping(e:FormEvent){e.preventDefault();setBusy(true);try{const d=await api('PUT',mapping);setMappings(d.mappings);setMapping(null);toast.success('Zuordnung gespeichert.');}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
- async function saveDefaultRule(){if(result.error)return;setBusy(true);try{await api('PUT',{kind:'rules',encoding:rule});setDefaultRule(rule);toast.success('Standardregel für neue Zahlen gespeichert.');}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
- async function deleteEntry(){if(!remove)return;setBusy(true);try{const d=await api('DELETE',{id:remove.id});setEntries(d.entries);setRemove(null);toast.success('Eintrag gelöscht.');}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
- return <main data-practicing={practicing} style={{'--default-symbol-color':data.defaultColor,'--default-symbol-background':symbolBackground(data.defaultColor)} as React.CSSProperties}><Toaster theme="light" position="top-center" offset={16} mobileOffset={16}/><header><div className="brand"><TreePine/><div className="brand-copy"><span>Baumgedächtnis</span><OfflineStatus showStatus={tab!=='learn'}/></div></div><button className="headeraction" aria-label="App auf dem Handy installieren" onClick={()=>setInstallOpen(true)}><Smartphone size={21}/><span>Installieren</span></button></header>
- {loadError?<div className="notice error" role="alert">{loadError}<button onClick={load} className="textbutton"><RefreshCw size={16}/> Erneut laden</button></div>:!ready&&<p role="status" className="notice">Deine Sammlung wird geladen …</p>}
- <Tabs value={tab} onValueChange={goToTab}><TabsList className="mainnav" variant="line"><TabsTrigger value="translate"><TreePine/> Zahlen</TabsTrigger><TabsTrigger value="collection"><Bookmark/> Sammlung <span className="count">{entries.length}</span></TabsTrigger><TabsTrigger value="learn"><GraduationCap/> Üben</TabsTrigger><TabsTrigger value="lists"><Palette/> Listen</TabsTrigger></TabsList>
- <TabsContent value="translate"><section className="number-workspace"><div className="number-heading"><label htmlFor="number">Welche Zahl möchtest du dir merken?</label><button className="iconbutton" aria-label="So funktioniert die Zahlenübersetzung" onClick={()=>setHelpOpen(true)}><HelpCircle/></button></div><div className="number-entry"><input id="number" className="numberinput" inputMode="numeric" autoComplete="off" placeholder="123" enterKeyHint="done" maxLength={100} value={number} onChange={e=>setNumber(e.target.value)} aria-describedby="numberhelp"/>{number&&<button className="clear-number" aria-label="Zahl leeren" onClick={()=>{setNumber('');setRule(defaultRule);document.getElementById('number')?.focus()}}><X/></button>}</div><p id="numberhelp" className={result.error?'errorText':'number-caption'}>{result.error||(result.parts.length>1?result.parts.map(p=>p.digits).join(' · '):'Tippe eine Zahl. Ihr Merkbild erscheint sofort.')}</p><button className="rules-button" disabled={!ready} onClick={()=>setRulesOpen(true)}><SlidersHorizontal/><span><b>Aufteilung & Farben</b><small>{ruleLabel(rule)}</small></span><Pencil size={17}/></button><div className="picture-heading"><h1>Deine Merkbilder</h1>{result.parts.length>1&&<span>Seitlich wischen</span>}</div>{result.parts.length?<div className="pictures" role="region" aria-label="Merkbilder nebeneinander" tabIndex={0}>{result.parts.map((p,i)=><Picture key={i} part={p}/>)}</div>:<div className="pictureempty"><TreePine size={70}/><p>Hier erscheinen deine Merkbilder.</p></div>}<button className="primary save-number" disabled={busy||!ready||!result.parts.length} onClick={()=>setSaveOpen(true)}><Bookmark/> Zahl speichern</button></section></TabsContent>
- <TabsContent value="collection"><div className="sectionhead"><div><p className="eyebrow">DEINE ZAHLEN, GUT AUFGEHOBEN</p><h2>Meine Sammlung</h2></div><button className="secondary" onClick={()=>{setNumber('');setRule(defaultRule);setTitle('');setNote('');goToTab('translate')}}><Plus/> Zahl hinzufügen</button></div>{entries.length?<div className="entrygrid">{entries.map(entry=><article className="entry" key={entry.id}><div className="entrytop"><h3>{entry.title}</h3><div className="iconactions"><button aria-label={`${entry.title} bearbeiten`} onClick={()=>setEdit(entry)}><Pencil/></button><button aria-label={`${entry.title} löschen`} onClick={()=>setRemove(entry)}><Trash2/></button></div></div><div className="savednumber">{entry.number}</div><p className="entry-rule">{ruleLabel(entry.encoding??LEGACY_RULE)}</p><div className="minipictures">{encode(entry.number,data.symbols,data.colors,entry.encoding??LEGACY_RULE).map((p,i)=><Picture small part={p} key={i}/>)}</div>{entry.note&&<p className="entrynote">{entry.note}</p>}</article>)}</div>:<div className="emptybox"><Bookmark size={38}/><h3>Dein erster Merkplatz wartet.</h3><p>Speichere eine Zahl mit einer Bezeichnung und deiner eigenen Merkszene.</p><button className="primary" onClick={()=>{setNumber('');setRule(defaultRule);goToTab('translate')}}>Erste Zahl hinzufügen</button></div>}</TabsContent>
- <TabsContent value="learn"><Suspense fallback={<p role="status">Üben wird geladen …</p>}><SpacedPractice onSessionChange={setPracticing}/></Suspense></TabsContent>
- <TabsContent value="lists"><div className="sectionhead"><div><p className="eyebrow">DIE GRUNDLAGE DEINES GEDÄCHTNISSES</p><h2>Meine Listen</h2><p className="muted">Deine persönliche Belegung. Änderungen gelten auch für gespeicherte Zahlen.</p></div><span className="pill">100 Symbole · 10 Farben</span></div><Tabs value={listTab} onValueChange={setListTab}><TabsList><TabsTrigger value="symbols">Baumliste & Räume</TabsTrigger><TabsTrigger value="colors">Farbliste</TabsTrigger></TabsList><TabsContent value="symbols"><div className="groupnav">{groups.map(g=><button key={g} aria-pressed={filter===g} onClick={()=>setFilter(g)}>{g}</button>)}</div><div className="symbolgrid">{data.symbols.filter(s=>s.group===filter).map(s=><button disabled={!ready} key={s.n} className="symbolitem" onClick={()=>setMapping({kind:'symbol',n:s.n,name:s.name})}><span className="symbolnum">{String(s.n).padStart(2,'0')}</span><span className="list-symbol"><SymbolIcon name={s.icon} size={34}/></span><strong>{s.name}</strong><Pencil className="editmark" size={13}/></button>)}</div></TabsContent><TabsContent value="colors"><section className="default-color-setting"><div><h3>Standardfarbe ohne Farbzuordnung</h3><p>Für ein- und zweistellige Zahlen sowie 100. Diese Farbe steht für keine Ziffer und gilt auch in deiner Sammlung und beim Lernen.</p></div><button disabled={!ready} className="secondary" onClick={()=>setMapping({kind:'default',n:0,name:'Standardfarbe',hex:data.defaultColor})}><i className="default-swatch" style={{background:data.defaultColor}}/> Standardfarbe ändern</button></section><p className="muted colorintro">Mit Farbliste färbt die erste Ziffer einer Dreiergruppe das Symbol der letzten beiden Ziffern.</p><div className="colorgrid">{data.colors.map(c=><button disabled={!ready} className="coloritem" key={c.n} onClick={()=>setMapping({kind:'color',...c})}><span className="swatch" style={{background:c.hex}}/><b>{c.n}</b><span>{c.name}</span><Pencil size={14}/></button>)}</div></TabsContent></Tabs><div className="default-rule-info"><div><h3>Standardregel für neue Zahlen</h3><p>{ruleLabel(defaultRule)}</p></div><button className="secondary" disabled={!ready} onClick={()=>{if(!/^\d{1,60}$/.test(cleanNumber(number)))setNumber('123456');setRule(defaultRule);setRulesOpen(true)}}><SlidersHorizontal/> Regel bearbeiten</button></div><DataBackup onRestored={load} disabled={!ready}/><div className="future"><div><span className="pill">SPÄTER ERWEITERBAR</span><h3>Vierstellige Zahlen & SKR04</h3><p>Einzelne vierstellige Zahlen können künftig eigene Kontenbezeichnungen und Merkbilder erhalten. Bis dahin gelten deine Regeln für die Zifferngruppen.</p></div><BookOpen size={36}/></div><footer className="app-legal"><a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">Lizenzen & Hinweise</a></footer></TabsContent></Tabs>
+import './hub.css';
 
- <Sheet open={rulesOpen} onOpenChange={setRulesOpen}><SheetContent side="bottom" className="save-sheet rules-sheet"><SheetHeader><SheetTitle>Aufteilung & Farben</SheetTitle><SheetDescription>Wähle, welche Ziffern ein gemeinsames Merkbild ergeben.</SheetDescription></SheetHeader><NumberRuleEditor number={number} rule={rule} onChange={setRule} symbols={data.symbols} colors={data.colors}/><div className="rule-actions"><button className="primary" disabled={!!result.error||!result.parts.length} onClick={()=>setRulesOpen(false)}>Aufteilung übernehmen</button><button className="secondary" disabled={busy||!!result.error||!result.parts.length} onClick={saveDefaultRule}>Als Standard für neue Zahlen speichern</button><button className="textbutton" onClick={()=>setRule(defaultRule)}>Gespeicherte Standardregel verwenden</button><p className="rule-note">Standard: {ruleLabel(defaultRule)}. Gespeicherte Zahlen behalten ihre eigene Aufteilung.</p></div></SheetContent></Sheet>
- <Sheet open={saveOpen} onOpenChange={o=>{if(!busy)setSaveOpen(o)}}><SheetContent side="bottom" className="save-sheet"><SheetHeader><SheetTitle>Zahl speichern</SheetTitle><SheetDescription>Gib der Zahl einen Namen, damit du sie wiederfindest.</SheetDescription></SheetHeader><div className="sheet-number">{cleanNumber(number)}</div><p className="saved-rule-summary">{result.parts.map(p=>p.digits).join(' · ')} · {rule.useColors?'mit Farbliste':'ohne Farbliste'}</p><form onSubmit={save} className="savefields"><label htmlFor="title">Bezeichnung</label><input id="title" required maxLength={100} placeholder="Zum Beispiel: Schließfach" value={title} onChange={e=>setTitle(e.target.value)}/><label htmlFor="note">Merkszene <span className="optional">optional</span></label><textarea id="note" rows={2} maxLength={2000} placeholder="Was passiert in deinem Merkbild?" value={note} onChange={e=>setNote(e.target.value)}/><button className="primary" disabled={busy||!ready||!result.parts.length}>{busy?'Wird gespeichert …':'In Sammlung speichern'}</button></form></SheetContent></Sheet>
- <Dialog open={helpOpen} onOpenChange={setHelpOpen}><DialogContent><DialogHeader><DialogTitle>So entstehen deine Merkbilder</DialogTitle><DialogDescription>Deine persönliche Baumliste und Farbliste bilden die Grundlage.</DialogDescription></DialogHeader><div className="help-copy"><p><b>1–2 Ziffern:</b> das passende Symbol. 23 ist eine Decke.</p><p><b>3 Ziffern:</b> Farbe + Symbol. 123 ist eine braune Decke.</p><p><b>Aufteilung & Farben:</b> Wähle einzelne Ziffern, Zweier- oder Dreiergruppen. Tippe zwischen die Ziffern, um sie selbst zu verbinden oder zu trennen. Dreistellige Gruppen außer 100 brauchen die Farbliste.</p><p><b>Standardregel:</b> Gilt für neue Zahlen. Beim Speichern bleibt die gewählte Aufteilung mit dem Eintrag verknüpft und wird auch beim Lernen verwendet.</p><p><b>Sonderfälle:</b> 100 und 00 stehen für Haare; 200 ergibt rote Haare. 0 steht für Null. Führende Nullen bleiben erhalten: 001 ist ein schwarzer Baum.</p></div></DialogContent></Dialog>
- <InstallApp open={installOpen} onOpenChange={setInstallOpen}/>
+const BaumApp = lazy(() => import('@/components/baum/baum-app'));
+const MathTrainer = lazy(() => import('@/components/math-trainer/math-trainer'));
+const PairsGame = lazy(() => import('@/components/pairs-game/pairs-game'));
+const NumberRecall = lazy(() => import('@/components/number-recall/number-recall'));
 
- <Dialog open={!!mapping} onOpenChange={o=>{if(!o&&!busy)setMapping(null)}}><DialogContent><DialogHeader><DialogTitle>{mapping?.kind==='default'?'Standardfarbe ändern':`Zuordnung ${mapping?.n} bearbeiten`}</DialogTitle><DialogDescription>{mapping?.kind==='default'?'Wähle die Darstellung für Merkbilder ohne zugeordnete Gedächtnisfarbe. Deine zehn Zahlenfarben bleiben unverändert.':mapping?.kind==='symbol'?'Der Begriff ändert sich überall. Das zugehörige Symbol bleibt erhalten.':'Passe den Farbnamen und den Farbton an.'}</DialogDescription></DialogHeader>{mapping&&<form onSubmit={saveMapping} className="editform">{mapping.kind!=='default'&&<><label htmlFor="mappingname">{mapping.kind==='symbol'?'Begriff':'Farbname'}</label><input id="mappingname" required maxLength={80} value={mapping.name} onChange={e=>setMapping({...mapping,name:e.target.value})}/></>}{mapping.kind!=='symbol'&&<><label htmlFor="mappingcolor">Farbton</label><div className="color-picker-row"><input id="mappingcolor" type="color" value={mapping.hex} onChange={e=>setMapping({...mapping,hex:e.target.value})}/><span className="color-code">{mapping.hex?.toUpperCase()}</span></div>{mapping.kind==='default'&&<div className="default-preview" style={{color:mapping.hex,background:symbolBackground(mapping.hex!)}}><TreePine size={48}/><span>Vorschau: Baum ohne Farbzuordnung</span></div>}</>}<button className="primary" disabled={busy}>Zuordnung speichern</button></form>}</DialogContent></Dialog>
- <Dialog open={!!edit} onOpenChange={o=>{if(!o&&!busy)setEdit(null)}}><DialogContent><DialogHeader><DialogTitle>Gespeicherte Zahl bearbeiten</DialogTitle><DialogDescription>Aktualisiere die Zahl und deine persönliche Merkszene.</DialogDescription></DialogHeader>{edit&&<form className="editform" onSubmit={saveEdit}><label htmlFor="editTitle">Bezeichnung</label><input id="editTitle" required maxLength={100} value={edit.title} onChange={e=>setEdit({...edit,title:e.target.value})}/><label htmlFor="editNumber">Zahl</label><input id="editNumber" required inputMode="numeric" maxLength={100} value={edit.number} onChange={e=>setEdit({...edit,number:e.target.value})}/><details className="edit-rules"><summary>Aufteilung & Farben bearbeiten</summary><NumberRuleEditor number={edit.number} rule={edit.encoding??LEGACY_RULE} onChange={encoding=>setEdit({...edit,encoding})} symbols={data.symbols} colors={data.colors}/></details><label htmlFor="editNote">Merkszene</label><textarea id="editNote" rows={4} maxLength={2000} value={edit.note} onChange={e=>setEdit({...edit,note:e.target.value})}/><button className="primary" disabled={busy}>Änderungen speichern</button></form>}</DialogContent></Dialog>
- <AlertDialog open={!!remove} onOpenChange={o=>{if(!o&&!busy)setRemove(null)}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>„{remove?.title}“ löschen?</AlertDialogTitle><AlertDialogDescription>Die gespeicherte Zahl und deine Merkszene werden aus der Sammlung entfernt.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={busy}>Behalten</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={e=>{e.preventDefault();void deleteEntry()}}>Löschen</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
- </main>;
+type Screen = 'start' | 'baum' | 'mathe' | 'paare' | 'merken';
+// The Baumgedächtnis keeps its existing addresses so saved links and habits still work.
+const baumHashes = ['#zahlen', '#sammlung', '#ueben', '#listen'];
+function screenFromHash(hash: string): Screen {
+  if (baumHashes.includes(hash)) return 'baum';
+  if (hash === '#mathe') return 'mathe';
+  if (hash === '#paare') return 'paare';
+  if (hash === '#merken') return 'merken';
+  return 'start';
 }
-type InstallPrompt=Event & {prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>};
-function InstallApp({open,onOpenChange}:{open:boolean;onOpenChange:(open:boolean)=>void}){
- const [prompt,setPrompt]=useState<InstallPrompt|null>(null),[installed,setInstalled]=useState(false);
- useEffect(()=>{setInstalled(window.matchMedia('(display-mode: standalone)').matches);const before=(e:Event)=>{e.preventDefault();setPrompt(e as InstallPrompt)};const done=()=>{setInstalled(true);setPrompt(null)};window.addEventListener('beforeinstallprompt',before);window.addEventListener('appinstalled',done);return()=>{window.removeEventListener('beforeinstallprompt',before);window.removeEventListener('appinstalled',done)}},[]);
- async function install(){if(!prompt)return;await prompt.prompt();const choice=await prompt.userChoice;setPrompt(null);if(choice.outcome==='accepted')setInstalled(true);}
- return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent><DialogHeader><DialogTitle>Baumgedächtnis auf deinem Handy</DialogTitle><DialogDescription>Öffne die App direkt vom Startbildschirm, in einem eigenen Fenster.</DialogDescription></DialogHeader>{installed?<p>Die App ist bereits installiert.</p>:<div className="help-copy">{prompt&&<button className="primary" onClick={install}><Download/> App installieren</button>}<p><b>iPhone:</b> Öffne diese Seite in Safari. Wähle „Teilen“ und anschließend „Zu Home-Bildschirm hinzufügen“. Aktiviere „Als Web-App öffnen“, falls angezeigt.</p><p><b>Android:</b> Öffne das Browsermenü und wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p></div>}<p className="muted">Öffne die App einmal mit Internet und lass sie kurz laden. Danach kannst du auch ohne Verbindung lernen und speichern. Deine Daten bleiben auf diesem Gerät.</p></DialogContent></Dialog>;
+
+const modules = [
+  { href: '#zahlen', icon: TreePine, title: 'Baumgedächtnis', text: 'Zahlen als Merkbilder speichern und lernen' },
+  { href: '#mathe', icon: Sigma, title: 'Kopfrechnen', text: 'Rechenaufgaben gegen die Zeit' },
+  { href: '#paare', icon: Grid2x2, title: 'Paare finden', text: 'Karten einprägen und Paare wiederfinden' },
+  { href: '#merken', icon: Hash, title: 'Zahl merken', text: 'Eine Zahl kurz sehen und wiedergeben' },
+];
+
+// After an update, an old window may ask for module files the new offline cache no
+// longer holds. Instead of a blank page, offer to reload the current version.
+class ModuleBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <main className="trainer">
+      <div className="trainer-error" role="alert">
+        <p>Dieser Bereich konnte nicht geladen werden. Wahrscheinlich gibt es eine neue Version der App.</p>
+        <button type="button" className="trainer-button" onClick={() => window.location.reload()}>Neu laden</button>
+        <a href="#start" className="trainer-link">Zur Übersicht</a>
+      </div>
+    </main>;
+  }
+}
+
+export default function App() {
+  const [screen, setScreen] = useState<Screen>(() => screenFromHash(window.location.hash));
+  useEffect(() => {
+    const sync = () => setScreen(screenFromHash(window.location.hash));
+    window.addEventListener('hashchange', sync);
+    window.addEventListener('popstate', sync);
+    return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync); };
+  }, []);
+  useEffect(() => { if (screen === 'start') window.scrollTo(0, 0); }, [screen]);
+
+  const loading = <p role="status" className="trainer-loading">Wird geladen …</p>;
+  const module = screen === 'baum' ? <BaumApp /> : screen === 'mathe' ? <MathTrainer /> : screen === 'paare' ? <PairsGame /> : screen === 'merken' ? <NumberRecall /> : null;
+  if (module) return <ModuleBoundary key={screen}><Suspense fallback={loading}>{module}</Suspense></ModuleBoundary>;
+  return <main className="trainer hub">
+    <header className="trainer-header">
+      <div className="trainer-title"><Brain size={22} aria-hidden /><div><h1>Training</h1><OfflineStatus /></div></div>
+    </header>
+    <nav aria-label="Bereiche" className="hub-list">
+      {modules.map(({ href, icon: Icon, title, text }) => <a key={href} href={href} className="hub-row">
+        <span className="hub-icon"><Icon size={22} aria-hidden /></span>
+        <span className="hub-copy"><b>{title}</b><small>{text}</small></span>
+        <ChevronRight size={18} aria-hidden className="hub-chevron" />
+      </a>)}
+    </nav>
+  </main>;
 }

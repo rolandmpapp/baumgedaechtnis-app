@@ -18,13 +18,13 @@ export function OfflineStatus({showStatus=true}:{showStatus?:boolean}) {
     if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js', {scope:import.meta.env.BASE_URL}).then(registration => {
         if (!alive) return;
-        if (registration.waiting) setUpdate(registration.waiting);
-        registration.addEventListener('updatefound', () => {
-          const worker = registration.installing;
-          worker?.addEventListener('statechange', () => {
-            if (alive && worker.state === 'installed' && navigator.serviceWorker.controller) setUpdate(worker);
-          });
+        const watch = (worker: ServiceWorker | null) => worker?.addEventListener('statechange', () => {
+          if (alive && worker.state === 'installed' && navigator.serviceWorker.controller) setUpdate(worker);
         });
+        if (registration.waiting) setUpdate(registration.waiting);
+        // An update may already be downloading when this screen opens, e.g. after switching areas.
+        watch(registration.installing);
+        registration.addEventListener('updatefound', () => watch(registration.installing));
         return navigator.serviceWorker.ready.then(() => {if (alive) setReady(true);});
       }).catch(() => {if (alive) setFailed(true);});
     } else if (import.meta.env.PROD) setFailed(true);

@@ -1,0 +1,33 @@
+/* Overview and training modules. Scoped to .trainer so the Baumgedächtnis
+   screens keep their existing look. Plain, system font, one action color. */
+.trainer{
+  --t-bg:#f8f8f8;--t-surface:#ffffff;--t-text:#171717;--t-muted:#6b6b6b;--t-line:#e3e3e3;
+  --t-action:#0062f5;--t-action-text:#ffffff;--t-good:#1f7a44;--t-bad:#b42318;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
+  color:var(--t-text);max-width:720px;margin:0 auto;padding:0 20px calc(40px + env(safe-area-inset-bottom));
+}
+.trainer-header{display:flex;align-items:center;justify-content:space-between;gap:12px;height:auto;min-height:64px;padding-top:env(safe-area-inset-top);margin-bottom:12px;border-bottom:0}
+.trainer-title{display:flex;align-items:center;gap:10px;min-width:0}
+.trainer-title h1{font-size:20px;font-weight:600;letter-spacing:-.3px;margin:0;line-height:1.2}
+.trainer-title .local-status{margin:2px 0 0;font-size:11px;color:var(--t-muted)}
+.trainer-title .local-status:empty{display:none}
+.trainer-actions{display:flex;align-items:center;gap:6px}
+.hub-back{display:inline-grid;place-items:center;width:44px;height:44px;margin-left:-12px;border-radius:10px;color:inherit;flex-shrink:0}
+.hub-back:hover{background:#ececec}
+.brand .hub-back{margin-right:-6px}
+.trainer-loading{padding:40px 20px;text-align:center;color:#6b6b6b;font-size:14px}
+
+.hub-list{display:flex;flex-direction:column;background:var(--t-surface);border:1px solid var(--t-line);border-radius:14px;overflow:hidden;margin-top:8px}
+.hub-row{display:flex;align-items:center;gap:14px;padding:14px 16px;min-height:68px;color:inherit;text-decoration:none}
+.hub-row+.hub-row{border-top:1px solid var(--t-line)}
+.hub-row:hover{background:#fafafa}
+.hub-row:focus-visible{outline:2px solid var(--t-action);outline-offset:-2px}
+.hub-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#f0f0f0;flex-shrink:0}
+.hub-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.hub-copy b{font-size:16px;font-weight:600}
+.hub-copy small{font-size:13px;color:var(--t-muted)}
+.hub-chevron{color:#a0a0a0;flex-shrink:0}
+.trainer-error{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:24px;padding:20px;background:var(--t-surface);border:1px solid var(--t-line);border-radius:14px}
+.trainer-error p{margin:0;font-size:15px}
+.trainer-button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--t-action);color:var(--t-action-text);font:inherit;font-weight:600;cursor:pointer}
+.trainer-link{display:inline-flex;align-items:center;min-height:44px;color:var(--t-action);font-size:15px}
