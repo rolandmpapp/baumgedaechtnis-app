@@ -11,6 +11,17 @@ Nach der Veröffentlichung: **https://rolandmpapp.github.io/baumgedaechtnis-app/
 3. „Als Web-App öffnen“ aktivieren, falls angezeigt, und hinzufügen.
 4. Die installierte App einmal mit Internet öffnen. Danach sind Lernen und Speichern offline möglich.
 
+## Bereiche
+
+Die Startseite listet die Trainingsbereiche. Jeder Bereich hat eine eigene Adresse:
+
+- **Baumgedächtnis** (`#zahlen`, `#sammlung`, `#ueben`, `#listen`): Zahlen als Merkbilder speichern und mit Wiederholungen lernen.
+- **Kopfrechnen** (`#mathe`): Plus, Minus, Mal und Geteilt in drei Stufen, 60 Sekunden oder 20 Aufgaben.
+- **Paare finden** (`#paare`): Alle Karten erst einprägen, dann die Paare aus dem Gedächtnis wiederfinden. Modi „Bilder“ sowie „Zahl und Bild“ mit den 100 Symbolen.
+- **Zahl merken** (`#merken`): Eine 4- bis 12-stellige Zahl kurz sehen und wiedergeben, auch mit steigender Länge.
+
+Einstellungen, Bestwerte und Verlauf der Trainingsbereiche liegen ebenfalls nur lokal in IndexedDB, unter eigenen Schlüsseln neben der Sammlung. Sie sind **nicht** Teil der JSON-Sicherung.
+
 ## Daten und Sicherungen
 
 - Die Sammlung, persönlichen Symbole, Farben und Regeln liegen in IndexedDB auf dem jeweiligen Gerät bzw. im jeweiligen Browser.
@@ -38,7 +49,7 @@ Der Basispfad ist `/baumgedaechtnis-app/` und kann in `vite.config.ts` geändert
 
 ## Veröffentlichung
 
-In GitHub **Settings → Pages → Source: GitHub Actions** wählen. Der Workflow prüft Tests und Build und veröffentlicht anschließend `dist/`. Er läuft bei einem Push auf `main` oder manuell unter Actions. Die Veröffentlichung ist während der Vorbereitung auf ein privates Repository deaktiviert. Für GitHub Pages mit GitHub Free muss das Repository öffentlich sein; die Umstellung erfolgt bewusst durch den Eigentümer.
+In GitHub **Settings → Pages → Source: GitHub Actions** wählen. Der Workflow prüft Tests und Build und veröffentlicht anschließend `dist/`. Er läuft bei einem Push auf `main` oder manuell unter Actions. **Jeder Push auf `main` veröffentlicht die App sofort.** Für GitHub Pages mit GitHub Free muss das Repository öffentlich sein.
 
 ## Technik
 
